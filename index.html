@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Mapa de Poder - Fernando Cerimedo</title>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #0b0e17;
+            color: #e0e0e0;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+            /* Evita rebotes en móviles */
+            position: fixed;
+            width: 100%;
+        }
+
+        .header {
+            background: linear-gradient(90deg, #0f172a, #1e293b);
+            padding: 10px 16px;
+            border-bottom: 1px solid #334155;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-shrink: 0;
+            z-index: 10;
+            min-height: 50px;
+        }
+
+        .header h1 {
+            font-size: 1.0rem;
+            font-weight: 600;
+            background: linear-gradient(135deg, #f97316, #ef4444);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: 1px;
+        }
+
+        .header h1 small {
+            font-size: 0.6rem;
+            -webkit-text-fill-color: #94a3b8;
+            background: none;
+            margin-left: 8px;
+            display: inline-block;
+        }
+
+        .status-badge {
+            background: #ef4444;
+            color: white;
+            padding: 3px 10px;
+            border-radius: 30px;
+            font-size: 0.6rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            box-shadow: 0 0 15px rgba(239, 68, 68, 0.3);
+            white-space: nowrap;
+        }
+
+        .main-container {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+            height: 100%;
+        }
+
+        .network-wrapper {
+            flex: 1;
+            position: relative;
+            background: radial-gradient(circle at 30% 40%, #1a233a, #090c15);
+            min-height: 200px;
+            /* Asegura que tenga algo de altura aunque falle el flex */
+        }
+
+        #network {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            /* Asegura que el canvas ocupe todo */
+        }
+
+        /* --- REGISTRO DE CARGA (visible en la parte superior) --- */
+        #loadStatus {
+            position: absolute;
+            top: 12px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #0f172ae0;
+            backdrop-filter: blur(8px);
+            border: 1px solid #334155;
+            border-radius: 30px;
+            padding: 6px 16px;
+            font-family: 'Courier New', monospace;
+            font-size: 0.7rem;
+            color: #94a3b8;
+            z-index: 100;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.6);
+            pointer-events: none;
+            text-align: center;
+            max-width: 90%;
+            white-space: nowrap;
+        }
+
+        #loadStatus .ok {
+            color: #4ade80;
+        }
+
+        #loadStatus .err {
+            color: #f87171;
+        }
+
+        #loadStatus .wait {
+            color: #facc15;
+        }
+
+        /* --- LEYENDA --- */
+        .legend {
+            position: absolute;
+            bottom: 15px;
+            left: 15px;
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(6px);
+            padding: 10px 14px;
+            border-radius: 12px;
+            border: 1px solid #1e293b;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            pointer-events: none;
+            z-index: 5;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.6rem;
+            color: #cbd5e1;
+        }
+
+        .legend-item .color-box {
+            width: 16px;
+            height: 3px;
+            border-radius: 4px;
+        }
+
+        /* --- PANEL LATERAL (en móvil se convierte en inferior) --- */
+        .detail-panel {
+            width: 340px;
+            background: #111827;
+            border-left: 1px solid #1e293b;
+            padding: 16px;
+            overflow-y: auto;
+            flex-shrink: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .detail-panel h2 {
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            color: #64748b;
+            border-bottom: 1px solid #1e293b;
+            padding-bottom: 6px;
+        }
+
+        .detail-panel .empty-state {
+            color: #475569;
+            font-size: 0.85rem;
+            text-align: center;
+            margin-top: 20px;
+            line-height: 1.6;
+        }
+
+        .detail-panel .node-card {
+            background: #1e293b;
+            border-radius: 12px;
+            padding: 14px;
+            border-left: 4px solid #f97316;
+        }
+
+        .node-card .name {
+            font-size: 1.1rem;
+            font-weight: 700;
+            margin-bottom: 4px;
+        }
+
+        .node-card .role {
+            font-size: 0.75rem;
+            color: #94a3b8;
+            margin-bottom: 8px;
+        }
+
+        .node-card .tag {
+            display: inline-block;
+            font-size: 0.6rem;
+            background: #334155;
+            padding: 2px 8px;
+            border-radius: 20px;
+            color: #cbd5e1;
+            margin-right: 4px;
+        }
+
+        .node-card .desc {
+            font-size: 0.8rem;
+            line-height: 1.5;
+            color: #cbd5e1;
+            margin-top: 8px;
+            border-top: 1px solid #334155;
+            padding-top: 8px;
+        }
+
+        .connections-list {
+            list-style: none;
+            padding: 0;
+            margin: 8px 0 0 0;
+        }
+
+        .connections-list li {
+            font-size: 0.7rem;
+            padding: 3px 0;
+            border-bottom: 1px solid #1e293b;
+            color: #94a3b8;
+        }
+
+        .connections-list li span {
+            color: #e2e8f0;
+        }
+
+        .detail-panel::-webkit-scrollbar {
+            width: 4px;
+        }
+        .detail-panel::-webkit-scrollbar-track {
+            background: #111827;
+        }
+        .detail-panel::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 10px;
+        }
+
+        .reset-btn {
+            position: absolute;
+            bottom: 15px;
+            right: 15px;
+            background: rgba(15, 23, 42, 0.8);
+            backdrop-filter: blur(4px);
+            border: 1px solid #334155;
+            color: #cbd5e1;
+            padding: 6px 14px;
+            border-radius: 30px;
+            font-size: 0.65rem;
+            cursor: pointer;
+            z-index: 10;
+            transition: 0.2s;
+            pointer-events: all;
+        }
+
+        .reset-btn:hover {
+            background: #1e293b;
+            color: white;
+            border-color: #f97316;
+        }
+
+        /* --- RESPONSIVE (Móvil) --- */
+        @media (max-width: 768px) {
+            .main-container {
+                flex-direction: column;
+            }
+
+            .detail-panel {
+                width: 100%;
+                height: 35vh;
+                /* Ocupa el 35% de la altura en móvil */
+                border-left: none;
+                border-top: 1px solid #1e293b;
+                min-height: 150px;
+            }
+
+            .network-wrapper {
+                height: 65vh;
+                /* El mapa ocupa el 65% */
+            }
+
+            .legend {
+                bottom: calc(35vh + 15px);
+                left: 10px;
+                padding: 6px 10px;
+                gap: 6px;
+                flex-wrap: wrap;
+            }
+
+            .reset-btn {
+                bottom: calc(35vh + 15px);
+                right: 10px;
+            }
+
+            #loadStatus {
+                top: 8px;
+                font-size: 0.6rem;
+                padding: 4px 12px;
+                white-space: normal;
+            }
+
+            .header h1 {
+                font-size: 0.85rem;
+            }
+            .header h1 small {
+                font-size: 0.5rem;
+                margin-left: 4px;
+                display: block;
+                -webkit-text-fill-color: #94a3b8;
+            }
+            .status-badge {
+                font-size: 0.5rem;
+                padding: 2px 8px;
+            }
+        }
+
+        /* Ajuste para pantallas muy pequeñas */
+        @media (max-width: 480px) {
+            .detail-panel {
+                height: 30vh;
+            }
+            .network-wrapper {
+                height: 70vh;
+            }
+            .legend {
+                bottom: calc(30vh + 10px);
+                gap: 4px;
+            }
+            .reset-btn {
+                bottom: calc(30vh + 10px);
+            }
+            .legend-item {
+                font-size: 0.5rem;
+            }
+            .legend-item .color-box {
+                width: 12px;
+                height: 2px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1>🕸️ Mapa de Influencia <small>Cerimedo · Red Global</small></h1>
+        <div class="status-badge">🔴 Detenido</div>
+    <img src="Logo aquí la plataforma.png" width="276" height="75" alt=""/>    </div>
+
+    <div class="main-container">
+        <div class="network-wrapper">
+            <div id="network"></div>
+            <div id="loadStatus">⏳ Iniciando carga...</div>
+            <div class="legend">
+                <div class="legend-item"><span class="color-box" style="background:#3b82f6;"></span> Político</div>
+                <div class="legend-item"><span class="color-box" style="background:#22c55e;"></span> Económico</div>
+                <div class="legend-item"><span class="color-box" style="background:#f59e0b;"></span> Mediático</div>
+                <div class="legend-item"><span class="color-box" style="background:#ef4444;"></span> Judicial</div>
+                <div class="legend-item"><span class="color-box" style="background:#94a3b8;"></span> Societario</div>
+                <div class="legend-item" style="margin-left:4px;">🔴🟡🟢</div>
+            </div>
+            <button class="reset-btn" id="resetViewBtn">⟲ Centrar</button>
+        </div>
+
+        <div class="detail-panel" id="detailPanel">
+            <h2>📋 Detalles</h2>
+            <div class="empty-state">
+                👆 Toca un nodo<br />para ver su ficha.
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================== -->
+    <!-- SCRIPT DE CARGA CON MÚLTIPLES RESPALDOS Y REINTENTO        -->
+    <!-- ========================================================== -->
+    <script>
+        (function() {
+            const statusEl = document.getElementById('loadStatus');
+
+            function setStatus(msg, type) {
+                if (!statusEl) return;
+                let cls = 'wait';
+                if (type === 'ok') cls = 'ok';
+                if (type === 'err') cls = 'err';
+                statusEl.innerHTML = msg;
+                statusEl.className = cls;
+            }
+
+            // Lista de CDN
+            const CDN_LIST = [
+                'https://cdnjs.cloudflare.com/ajax/libs/vis-network/9.1.2/vis-network.min.js',
+                'https://cdn.jsdelivr.net/npm/vis-network@9.1.2/dist/vis-network.min.js',
+                'https://unpkg.com/vis-network@9.1.2/dist/vis-network.min.js'
+            ];
+
+            let currentIndex = 0;
+
+            function tryLoadNextCDN() {
+                if (currentIndex >= CDN_LIST.length) {
+                    setStatus(
+                        '❌ Error: No se pudo cargar la librería. Verifica internet y desactiva bloqueadores.',
+                        'err');
+                    document.getElementById('network').innerHTML =
+                        `<div style="display:flex;justify-content:center;align-items:center;height:100%;color:#f87171;padding:20px;text-align:center;flex-direction:column;gap:12px;">
+                            <span style="font-size:3rem;">🚫</span>
+                            <h3 style="font-size:1rem;">Error de carga</h3>
+                            <p style="color:#94a3b8;max-width:300px;font-size:0.8rem;">
+                                Desactiva AdBlock, prueba en modo incógnito o usa otro navegador.
+                            </p>
+                        </div>`;
+                    return;
+                }
+
+                const url = CDN_LIST[currentIndex];
+                const host = url.split('/')[2];
+                setStatus(`⏳ ${currentIndex+1}/${CDN_LIST.length}: ${host}...`, 'wait');
+
+                const script = document.createElement('script');
+                script.src = url;
+                script.async = true;
+
+                script.onload = function() {
+                    if (typeof vis !== 'undefined') {
+                        setStatus('✅ Cargado. Dibujando...', 'ok');
+                        iniciarMapa();
+                    } else {
+                        currentIndex++;
+                        tryLoadNextCDN();
+                    }
+                };
+
+                script.onerror = function() {
+                    console.warn(`⚠️ Falló: ${url}`);
+                    currentIndex++;
+                    tryLoadNextCDN();
+                };
+
+                document.head.appendChild(script);
+            }
+
+            // --- Función principal que dibuja el mapa ---
+            function iniciarMapa() {
+                if (typeof vis === 'undefined') {
+                    setStatus('❌ Error crítico.', 'err');
+                    return;
+                }
+
+                // ---------- DATOS ----------
+                const nodes = new vis.DataSet([
+                    { id: 'cerimedo', label: 'F. Cerimedo', title: 'Asesor / Operador',
+                        color: '#dc2626', shape: 'dot', size: 40, font: { size: 12, color: '#fff' },
+                        borderWidth: 3, borderColor: '#facc15' },
+                    { id: 'paz', label: '🇧🇴 R. Paz', title: 'Presidente Bolivia', color: '#3b82f6',
+                        shape: 'dot', size: 28, impact: 'high' },
+                    { id: 'milei', label: '🇦🇷 J. Milei', title: 'Presidente Argentina', color: '#3b82f6',
+                        shape: 'dot', size: 28, impact: 'high' },
+                    { id: 'bolsonaro', label: '🇧🇷 J. Bolsonaro', title: 'Ex Presidente Brasil',
+                        color: '#3b82f6', shape: 'dot', size: 28, impact: 'high' },
+                    { id: 'asfura', label: '🇭🇳 N. Asfura', title: 'Presidente Honduras', color: '#3b82f6',
+                        shape: 'dot', size: 22, impact: 'medium' },
+                    { id: 'kast', label: '🇨🇱 J.A. Kast', title: 'Líder Oposición Chile', color: '#3b82f6',
+                        shape: 'dot', size: 18, impact: 'low' },
+                    { id: 'sheinbaum', label: '🇲🇽 C. Sheinbaum', title: 'Presidenta México',
+                        color: '#f59e0b', shape: 'dot', size: 22, impact: 'medium' },
+                    { id: 'lara', label: '🇧🇴 E. Lara', title: 'Vicepresidente Bolivia', color: '#ef4444',
+                        shape: 'dot', size: 20 },
+                    { id: 'fiscalia', label: '⚖️ Fiscalía', title: 'Investigación', color: '#ef4444',
+                        shape: 'dot', size: 18 },
+                    { id: 'policia', label: '👮 Policía Élite', title: 'Unidad señalada', color: '#ef4444',
+                        shape: 'dot', size: 16 },
+                    { id: 'ldd', label: '📰 LDD', title: 'Portal propaganda', color: '#f59e0b',
+                        shape: 'dot', size: 22 },
+                    { id: 'numen', label: '📊 Numen', title: 'Marketing Político', color: '#f59e0b',
+                        shape: 'dot', size: 18 },
+                    { id: 'bots', label: '🤖 Bots', title: 'Desinformación', color: '#f59e0b',
+                        shape: 'dot', size: 16 },
+                    { id: 'australis', label: '🛢️ Australis', title: 'Litio / Petróleo', color: '#22c55e',
+                        shape: 'dot', size: 22 },
+                    { id: 'sudamericana', label: '💼 Cía Sudam.', title: 'Inversiones', color: '#22c55e',
+                        shape: 'dot', size: 18 },
+                    { id: 'futura', label: '⛽ Futura', title: 'Almacenamiento', color: '#22c55e',
+                        shape: 'dot', size: 16 },
+                    { id: 'negre', label: '🇪🇸 J. Negre', title: 'Periodista', color: '#f59e0b',
+                        shape: 'dot', size: 16 },
+                    { id: 'parscale', label: '🇺🇸 Parscale', title: 'Estratega MAGA', color: '#3b82f6',
+                        shape: 'dot', size: 18 },
+                    { id: 'kushner', label: '🇺🇸 Kushner', title: 'Entorno Trump', color: '#3b82f6',
+                        shape: 'dot', size: 16 },
+                ]);
+
+                const edges = new vis.DataSet([
+                    { from: 'cerimedo', to: 'paz', color: '#3b82f6', width: 3,
+                    title: 'Asesor personal' },
+                    { from: 'cerimedo', to: 'milei', color: '#3b82f6', width: 3,
+                    title: 'Asesor campaña 2023' },
+                    { from: 'cerimedo', to: 'bolsonaro', color: '#3b82f6', width: 3,
+                        title: 'Estratega electoral' },
+                    { from: 'cerimedo', to: 'asfura', color: '#3b82f6', width: 2, title: 'Cliente' },
+                    { from: 'cerimedo', to: 'kast', color: '#3b82f6', width: 1.5, title: 'Vínculo' },
+                    { from: 'cerimedo', to: 'parscale', color: '#3b82f6', width: 2, title: 'MAGA' },
+                    { from: 'cerimedo', to: 'kushner', color: '#3b82f6', width: 1.5, title: 'Red Trump' },
+                    { from: 'cerimedo', to: 'australis', color: '#22c55e', width: 3,
+                        title: 'Litio (Esposa)' },
+                    { from: 'cerimedo', to: 'sudamericana', color: '#22c55e', width: 2.5,
+                        title: 'Accionista' },
+                    { from: 'cerimedo', to: 'futura', color: '#22c55e', width: 2,
+                    title: 'Gerencia familiar' },
+                    { from: 'cerimedo', to: 'ldd', color: '#f59e0b', width: 3,
+                    title: 'Fundador' },
+                    { from: 'cerimedo', to: 'numen', color: '#f59e0b', width: 2.5, title: 'Director' },
+                    { from: 'cerimedo', to: 'bots', color: '#f59e0b', width: 2.5,
+                        title: 'Decomisada' },
+                    { from: 'cerimedo', to: 'negre', color: '#f59e0b', width: 2,
+                    title: 'Cofundador LDD' },
+                    { from: 'sheinbaum', to: 'cerimedo', color: '#f59e0b', width: 2,
+                        title: 'Señalamiento' },
+                    { from: 'cerimedo', to: 'fiscalia', color: '#ef4444', width: 3,
+                    title: 'Investigación' },
+                    { from: 'cerimedo', to: 'policia', color: '#ef4444', width: 2.5,
+                        title: 'Vinculación' },
+                    { from: 'lara', to: 'cerimedo', color: '#ef4444', width: 2,
+                    title: 'Acusación' },
+                    { from: 'paz', to: 'lara', color: '#94a3b8', width: 1.5, title: 'Gobierno' },
+                    { from: 'ldd', to: 'negre', color: '#94a3b8', width: 1.5,
+                    title: 'Sociedad' },
+                ]);
+
+                const nodeDetails = {
+                    cerimedo: { name: 'Fernando Cerimedo', role: 'Asesor presidencial · Operador global',
+                        tags: ['Detenido', 'Femicidio', 'Red internacional'],
+                        desc: 'Nodo central. Vinculado a presidentes de Bolivia, Argentina, Brasil y Honduras. Dueño de "La Derecha Diario" y empresas energéticas.' },
+                    paz: { name: 'Rodrigo Paz', role: 'Presidente de Bolivia', tags: ['Aliado'],
+                        desc: 'Eje del poder en Bolivia. Cerimedo se movía en su círculo más estrecho.' },
+                    milei: { name: 'Javier Milei', role: 'Presidente de Argentina', tags: ['Asesorado'],
+                        desc: 'Asesor en campaña 2023. Luego negó vínculos vigentes.' },
+                    bolsonaro: { name: 'Jair Bolsonaro', role: 'Ex Presidente de Brasil', tags: ['Estratega'],
+                        desc: 'Trabajó en su campaña de 2018 y en la denuncia de fraude electoral de 2022.' },
+                    asfura: { name: 'Nasry Asfura', role: 'Presidente de Honduras', tags: ['Cliente'],
+                        desc: 'Otro líder latinoamericano que contrató sus servicios.' },
+                    kast: { name: 'José Antonio Kast', role: 'Líder oposición Chile', tags: ['Regional'],
+                        desc: 'Figura de la ultraderecha chilena.' },
+                    sheinbaum: { name: 'Claudia Sheinbaum', role: 'Presidenta de México', tags: ['Señalamiento'],
+                        desc: 'Lo señaló como parte de una red internacional de desinformación.' },
+                    lara: { name: 'Edmand Lara', role: 'Vicepresidente de Bolivia', tags: ['Tensión'],
+                        desc: 'Acusó a Cerimedo de ejercer "poder sin control".' },
+                    fiscalia: { name: 'Fiscalía de Bolivia', role: 'Investigadora', tags: ['Caso abierto'],
+                        desc: 'Investiga el intento de femicidio y redes de corrupción.' },
+                    policia: { name: 'Unidad de Élite Policial', role: 'Operadores señalados', tags: [
+                            'Vinculación'
+                        ],
+                        desc: 'Señalada por la víctima como controlada por Cerimedo.' },
+                    ldd: { name: 'La Derecha Diario', role: 'Portal de propaganda', tags: ['Medio propio'],
+                        desc: 'Fundado con Javier Negre. Aparato de difamación.' },
+                    numen: { name: 'Numen', role: 'Agencia de marketing político', tags: ['Herramienta'],
+                        desc: 'Empresa de comunicación política desde Argentina.' },
+                    bots: { name: 'Granja de Bots', role: 'Red de desinformación', tags: ['Decomisada'],
+                        desc: 'Decomisada por la Fiscalía. Manipulación del debate.' },
+                    australis: { name: 'Australis Energy Group', role: 'Empresa energética', tags: ['Familiar'],
+                        desc: 'Constituida por su esposa para litio, petróleo y gas.' },
+                    sudamericana: { name: 'Compañía Sudamericana de Inversiones', role: 'Holding',
+                        tags: ['Acciones'],
+                        desc: 'Cerimedo figura como accionista.' },
+                    futura: { name: 'Futura Hidrocarburos', role: 'Almacenamiento', tags: ['Familiar'],
+                        desc: 'Gestionada por su esposa en hidrocarburos.' },
+                    negre: { name: 'Javier Negre', role: 'Periodista español', tags: ['Socio'],
+                        desc: 'Cofundador de La Derecha Diario.' },
+                    parscale: { name: 'Brad Parscale', role: 'Ex jefe campaña de Trump', tags: ['MAGA'],
+                        desc: 'Representante regional del universo MAGA.' },
+                    kushner: { name: 'Jared Kushner', role: 'Entorno de Trump', tags: ['Red global'],
+                        desc: 'Vínculo con la red internacional de poder.' }
+                };
+
+                // ---------- CONFIGURACIÓN ----------
+                const container = document.getElementById('network');
+                const data = { nodes, edges };
+
+                const options = {
+                    nodes: {
+                        shape: 'dot',
+                        scaling: { min: 12, max: 34 },
+                        font: { color: '#f1f5f9', size: 11, strokeWidth: 2, strokeColor: '#0f172a' },
+                        shadow: true
+                    },
+                    edges: {
+                        smooth: { type: 'continuous', roundness: 0.3 },
+                        font: { color: '#94a3b8', size: 9, strokeWidth: 2, strokeColor: '#0f172a' },
+                        shadow: true,
+                        arrows: { to: { enabled: true, scaleFactor: 0.5, type: 'arrow' } }
+                    },
+                    physics: {
+                        enabled: true,
+                        stabilization: { iterations: 600 },
+                        barnesHut: { gravitationalConstant: -5000, springConstant: 0.04, springLength: 160 }
+                    },
+                    interaction: {
+                        hover: false, // Desactivamos hover en móvil para mejor rendimiento
+                        tooltipDelay: 100,
+                        navigationButtons: false,
+                        zoomView: true,
+                        dragView: true,
+                        multiselect: false
+                    }
+                };
+
+                const network = new vis.Network(container, data, options);
+
+                // Marcadores de impacto
+                nodes.forEach(node => {
+                    if (node.impact === 'high') nodes.update({ id: node.id, borderColor: '#ef4444',
+                        borderWidth: 4 });
+                    else if (node.impact === 'medium') nodes.update({ id: node.id, borderColor: '#facc15',
+                        borderWidth: 3 });
+                    else if (node.impact === 'low') nodes.update({ id: node.id, borderColor: '#22c55e',
+                        borderWidth: 2 });
+                });
+                nodes.update({ id: 'cerimedo', size: 44 });
+
+                // ---------- REINTENTO PARA MÓVIL (ESPERA A QUE EL CONTENEDOR TENGA TAMAÑO) ----------
+                function fitNetworkWhenReady(retries) {
+                    retries = retries || 0;
+                    const rect = container.getBoundingClientRect();
+                    console.log(`Intento ${retries}: ancho=${rect.width}, alto=${rect.height}`);
+
+                    if (rect.width > 10 && rect.height > 10) {
+                        // El contenedor ya tiene tamaño
+                        network.fit({ animation: { duration: 300, easingFunction: 'easeInOutQuad' } });
+                        network.redraw();
+                        setStatus('✅ Mapa listo. Toca los nodos.', 'ok');
+                        console.log('✅ Mapa centrado correctamente.');
+                    } else if (retries < 15) {
+                        // Reintentar cada 300 ms hasta 15 veces (4.5 segundos)
+                        setTimeout(function() {
+                            fitNetworkWhenReady(retries + 1);
+                        }, 300);
+                    } else {
+                        // Falló después de varios intentos, forzamos un fit a ver si suena
+                        setStatus('⚠️ Tamaño incierto, forzando ajuste...', 'wait');
+                        try {
+                            network.fit();
+                            network.redraw();
+                        } catch (e) {
+                            setStatus('⚠️ Error al ajustar. Recarga la página.', 'err');
+                        }
+                    }
+                }
+
+                // Iniciar el proceso de reintento después de un pequeño retraso
+                setTimeout(function() {
+                    fitNetworkWhenReady(0);
+                }, 400);
+
+                // ---------- REAJUSTAR AL CAMBIAR EL TAMAÑO DE PANTALLA (ej: cuando se oculta la barra de Chrome) ----------
+                let resizeTimeout;
+                window.addEventListener('resize', function() {
+                    clearTimeout(resizeTimeout);
+                    resizeTimeout = setTimeout(function() {
+                        if (network) {
+                            const rect = container.getBoundingClientRect();
+                            if (rect.width > 10 && rect.height > 10) {
+                                network.fit({ animation: { duration: 200 } });
+                                network.redraw();
+                            }
+                        }
+                    }, 300);
+                });
+
+                // ---------- BOTÓN REINICIAR ----------
+                document.getElementById('resetViewBtn').addEventListener('click', function() {
+                    if (network) {
+                        network.fit({ animation: { duration: 500, easingFunction: 'easeInOutQuad' } });
+                        network.redraw();
+                    }
+                });
+
+                // ---------- CLIC/TOCAR PARA DETALLES ----------
+                network.on('click', function(params) {
+                    if (params.nodes.length === 0) {
+                        document.getElementById('detailPanel').innerHTML = `
+                            <h2>📋 Detalles</h2>
+                            <div class="empty-state">
+                                👆 Toca un nodo<br />para ver su ficha.
+                            </div>
+                        `;
+                        return;
+                    }
+                    const nodeId = params.nodes[0];
+                    const info = nodeDetails[nodeId];
+                    if (!info) {
+                        document.getElementById('detailPanel').innerHTML =
+                            `<h2>📋 Detalles</h2><div class="empty-state">⚠️ Sin información.</div>`;
+                        return;
+                    }
+                    const tagsHtml = info.tags.map(t => `<span class="tag">#${t}</span>`).join(' ');
+                    const connectedEdges = edges.get({ filter: e => e.from === nodeId || e.to === nodeId });
+                    let connHtml = '';
+                    if (connectedEdges.length > 0) {
+                        connHtml = '<ul class="connections-list">';
+                        connectedEdges.slice(0, 5).forEach(e => {
+                            const target = e.from === nodeId ? e.to : e.from;
+                            const tNode = nodes.get(target);
+                            if (tNode) connHtml +=
+                                `<li>🔗 <span>${tNode.label}</span> ${e.title || ''}</li>`;
+                        });
+                        if (connectedEdges.length > 5) connHtml +=
+                            `<li style="color:#64748b;">...y ${connectedEdges.length - 5} más</li>`;
+                        connHtml += '</ul>';
+                    } else {
+                        connHtml = '<p style="color:#64748b;font-size:0.7rem;">Sin conexiones.</p>';
+                    }
+                    document.getElementById('detailPanel').innerHTML = `
+                        <h2>📋 Detalles</h2>
+                        <div class="node-card">
+                            <div class="name">${info.name}</div>
+                            <div class="role">${info.role}</div>
+                            <div style="margin:6px 0;">${tagsHtml}</div>
+                            <div class="desc">${info.desc}</div>
+                            <div style="margin-top:10px; border-top:1px solid #1e293b; padding-top:10px;">
+                                <div style="font-size:0.65rem; color:#64748b; text-transform:uppercase;">Conexiones</div>
+                                ${connHtml}
+                            </div>
+                        </div>
+                    `;
+                });
+
+                // Llamar una vez más para asegurar
+                setTimeout(() => {
+                    if (network) {
+                        const rect = container.getBoundingClientRect();
+                        if (rect.width > 10 && rect.height > 10) {
+                            network.fit();
+                            network.redraw();
+                        }
+                    }
+                }, 1000);
+            }
+
+            // ---------- ARRANCAR ----------
+            tryLoadNextCDN();
+
+        })();
+    </script>
+
+</body>
+</html>
